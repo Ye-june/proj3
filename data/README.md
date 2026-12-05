@@ -30,6 +30,7 @@ file, Harbor will not state it.
    | `url` | no | Link shown with the source. Must start with `https://` or `http://`. |
    | `updated` | no | `YYYY-MM-DD`. Shown with the source so users can see how current it is. |
    | `broad` | no | `true` for the single catch-all overview used only when nothing else matches. |
+   | `title_es`, `body_es`, `keywords_es` | no, but all three together | The Spanish version. Spanish questions are answered only from documents that have one. |
 
 2. Check the file:
 
@@ -42,6 +43,15 @@ file, Harbor will not state it.
 3. Run the tests: `python -m pytest`
 
 4. Commit and push. Render redeploys with the new dataset.
+
+## Spanish (custom story 2)
+
+Harbor detects a Spanish question (from `¿`, accents, or common Spanish words) and answers it from
+`title_es` / `body_es`, matched with `keywords_es`. It does not machine-translate the English text:
+the answer must come from Spanish source text so the grounding check (story 3) still applies.
+Write Spanish keywords with or without accents; they are matched without them. When you edit a
+`body`, update its `body_es` too. A document with no Spanish version is simply not used for
+Spanish questions.
 
 ## Cleaning (story 7)
 

@@ -4,7 +4,7 @@ Every way documents enter Harbor (the dataset file today, uploads or scraping
 later) goes through ``chat.knowledge``, which calls :func:`preprocess` before
 validation. So text is cleaned once, in one place, before retrieval sees it.
 
-Cleaning steps for ``title``, ``body`` and ``source``:
+Cleaning steps for ``title``, ``body`` and ``source`` (and their Spanish ``_es`` versions):
 
 * Unicode NFKC normalization (non-breaking spaces, full-width letters, ligatures).
 * Remove ``<script>``/``<style>`` blocks and HTML tags; block tags become paragraph breaks.
@@ -31,7 +31,7 @@ _TAG = re.compile(r"</?[a-zA-Z][^<>]*>")
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 _PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 
-_TEXT_FIELDS = ("title", "body", "source")
+_TEXT_FIELDS = ("title", "body", "source", "title_es", "body_es")
 
 
 def clean_text(text: str, keep_paragraphs: bool = False) -> str:
@@ -71,16 +71,17 @@ def preprocess(data) -> tuple[object, list[str]]:
         for field in _TEXT_FIELDS:
             value = doc.get(field)
             if isinstance(value, str):
-                cleaned = clean_text(value, keep_paragraphs=field == "body")
+                cleaned = clean_text(value, keep_paragraphs=field.startswith("body"))
                 if cleaned != value.strip():
                     cleaned_fields.append(field)
                 doc[field] = cleaned
-        keywords = doc.get("keywords")
-        if isinstance(keywords, list) and all(isinstance(k, str) for k in keywords):
-            unique = list(dict.fromkeys(k for k in (clean_text(k).lower() for k in keywords) if k))
-            if unique != keywords:
-                cleaned_fields.append("keywords")
-            doc["keywords"] = unique
+        for field in ("keywords", "keywords_es"):
+            keywords = doc.get(field)
+            if isinstance(keywords, list) and all(isinstance(k, str) for k in keywords):
+                unique = list(dict.fromkeys(k for k in (clean_text(k).lower() for k in keywords) if k))
+                if unique != keywords:
+                    cleaned_fields.append(field)
+                doc[field] = unique
         if cleaned_fields:
             changes.append(f'document "{name}": cleaned {", ".join(cleaned_fields)}')
 

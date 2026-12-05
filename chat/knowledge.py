@@ -48,6 +48,7 @@ import threading
 from datetime import date
 from pathlib import Path
 
+from chat.policy import normalize_for_match as _normalize_keyword  # keywords must match questions
 from chat.preprocess import preprocess
 
 logger = logging.getLogger(__name__)
@@ -155,7 +156,8 @@ def validate(data) -> tuple[list[dict], list[str]]:
         elif broad:
             doc["broad"] = True
             broad_count += 1
-        unknown = set(item) - {"id", "title", "body", "keywords", "source", "url", "updated", "broad"}
+        _validate_spanish(item, doc, where, problems)
+        unknown = set(item) - {"id", "title", "body", "keywords", "source", "url", "updated", "broad", *_SPANISH_FIELDS}
         if unknown:
             problems.append(f"{where}: unknown field(s) {', '.join(sorted(unknown))}.")
         cleaned.append(doc)
@@ -163,6 +165,35 @@ def validate(data) -> tuple[list[dict], list[str]]:
     if broad_count > 1:
         problems.append("Only one document may set \"broad\": true.")
     return cleaned, problems
+
+
+_SPANISH_FIELDS = ("title_es", "body_es", "keywords_es")
+
+
+def _validate_spanish(item: dict, doc: dict, where: str, problems: list[str]) -> None:
+    """Optional Spanish version of a document: all three fields, or none (custom story 2)."""
+    present = [field for field in _SPANISH_FIELDS if field in item]
+    if not present:
+        return
+    if len(present) < len(_SPANISH_FIELDS):
+        missing = ", ".join(f for f in _SPANISH_FIELDS if f not in item)
+        problems.append(f"{where}: a Spanish version also needs {missing}.")
+        return
+    title, body, keywords = (item[field] for field in _SPANISH_FIELDS)
+    if not isinstance(title, str) or not title.strip():
+        problems.append(f"{where}: \"title_es\" must be text.")
+    if not isinstance(body, str) or not body.strip():
+        problems.append(f"{where}: \"body_es\" must be text.")
+    elif len(body) > _MAX_BODY:
+        problems.append(f"{where}: \"body_es\" is longer than {_MAX_BODY} characters. Split it up.")
+    if not isinstance(keywords, list) or not all(isinstance(k, str) for k in keywords):
+        problems.append(f"{where}: \"keywords_es\" must be a list of strings.")
+        return
+    keywords = [_normalize_keyword(k) for k in keywords if k.strip()]
+    if not keywords:
+        problems.append(f"{where}: add at least one Spanish keyword so Spanish questions can find it.")
+    if isinstance(title, str) and isinstance(body, str):
+        doc.update(title_es=title.strip(), body_es=body.strip(), keywords_es=keywords)
 
 
 def load_file(path: Path) -> list[dict]:
@@ -289,14 +320,6 @@ class KnowledgeBase:
             unchanged = path == self._loaded_path and mtime == self._mtime
         if not unchanged:
             self.reload()
-
-
-def _normalize_keyword(text: str) -> str:
-    # Must match how questions are normalized in chat.responder, or keywords will never hit.
-    text = text.lower().replace("’", "'").replace("'", "")
-    text = text.replace("-", " ")
-    text = re.sub(r"[^a-z0-9\s]", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
 
 
 knowledge_base = KnowledgeBase()
