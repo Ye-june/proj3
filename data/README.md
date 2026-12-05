@@ -53,6 +53,22 @@ Write Spanish keywords with or without accents; they are matched without them. W
 `body`, update its `body_es` too. A document with no Spanish version is simply not used for
 Spanish questions.
 
+## Known questions (story 9)
+
+`eval_questions.json` lists questions with what a correct answer looks like: the expected `source`
+(a document id, or `gap` when Harbor should say it has no live source), the question type
+(`intent`), the `language`, and phrases the answer must (`includes`) or must not (`excludes`)
+contain. Every field but `question` is optional. Phrases ignore case, accents and punctuation.
+
+```
+python -m chat.evaluate             # pass/fail table and accuracy
+python -m chat.evaluate --min 0.9   # exit 1 if accuracy is below 90%
+```
+
+Admins can run the same test from the **Accuracy test** card on the admin page. After changing the
+dataset or retrieval, run it. When a fix makes more questions pass, raise `BASELINE_PASSED` in
+`tests/test_evaluate.py` so the improvement is locked in.
+
 ## Cleaning (story 7)
 
 Before validation, every document is cleaned by `chat/preprocess.py`: HTML tags and entities are

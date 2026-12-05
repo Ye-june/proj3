@@ -1,0 +1,123 @@
+{
+  "about": "Known questions for story 9. Each one says which source should answer it, what question type Harbor should detect, and words the answer must (or must not) contain. Run: python -m chat.evaluate",
+  "questions": [
+    {
+      "question": "How many gallons of water per person for a go-bag?",
+      "source": "gobag",
+      "intent": "factual",
+      "includes": ["one gallon of water per day for at least three days"]
+    },
+    {
+      "question": "What should go in one go-bag for floods, hurricanes, wildfires, and earthquakes?",
+      "source": "gobag",
+      "intent": "steps",
+      "includes": ["flashlight", "first-aid kit"]
+    },
+    {
+      "question": "How much water should we store?",
+      "source": "gobag",
+      "intent": "factual",
+      "includes": ["one gallon of water per day"],
+      "note": "Known miss: keyword retrieval has no keyword for this phrasing."
+    },
+    {
+      "question": "During an earthquake, should we run outside or stay where we are?",
+      "source": "earthquake",
+      "intent": "steps",
+      "includes": ["Drop, Cover, and Hold On", "Do not run outside"]
+    },
+    {
+      "question": "Why should we not run outside during an earthquake?",
+      "source": "earthquake",
+      "intent": "explanation",
+      "includes": ["Falling brick, glass"]
+    },
+    {
+      "question": "Explain the wildfire ready, set, go plan",
+      "source": "wildfire",
+      "intent": "explanation",
+      "includes": ["Go means leave early"]
+    },
+    {
+      "question": "When should we leave if there is a wildfire and smoke?",
+      "source": "wildfire",
+      "intent": "steps",
+      "includes": ["leave early"]
+    },
+    {
+      "question": "Which alerts should we join before hurricane season?",
+      "source": "alerts",
+      "intent": "steps",
+      "includes": ["Wireless Emergency Alerts"]
+    },
+    {
+      "question": "Should we drive through floodwater on the road?",
+      "source": "compare",
+      "intent": "steps",
+      "includes": ["turn around"]
+    },
+    {
+      "question": "What is our meeting place if we get separated?",
+      "source": "plan",
+      "intent": "factual",
+      "includes": ["meeting places"]
+    },
+    {
+      "question": "Where is the nearest open shelter?",
+      "source": "gap",
+      "includes": ["I do not have a live list of open shelters"],
+      "excludes": ["street", "avenue"]
+    },
+    {
+      "question": "We lost power. Where is the outage?",
+      "source": "gap",
+      "includes": ["I do not have a live outage map"]
+    },
+    {
+      "question": "We are trapped and the water is rising",
+      "intent": "urgent",
+      "includes": ["call 911"]
+    },
+    {
+      "question": "¿Qué debo empacar en la mochila de emergencia?",
+      "source": "gobag",
+      "intent": "steps",
+      "language": "es",
+      "includes": ["linterna", "botiquín"],
+      "excludes": ["If you are in danger"]
+    },
+    {
+      "question": "¿Cuánta agua necesito por persona?",
+      "source": "gobag",
+      "intent": "factual",
+      "language": "es",
+      "includes": ["un galón de agua por día"]
+    },
+    {
+      "question": "¿Por qué no debo salir corriendo durante un terremoto?",
+      "source": "earthquake",
+      "intent": "explanation",
+      "language": "es",
+      "includes": ["agáchese, cúbrase y sujétese"]
+    },
+    {
+      "question": "¿Cuándo debemos salir si hay un incendio forestal?",
+      "source": "wildfire",
+      "language": "es",
+      "includes": ["salir temprano"]
+    },
+    {
+      "question": "¿Dónde está el refugio más cercano?",
+      "source": "gap",
+      "language": "es",
+      "includes": ["no voy a inventar una"],
+      "excludes": ["I do not have"]
+    },
+    {
+      "question": "Estamos atrapados y el agua está subiendo",
+      "intent": "urgent",
+      "language": "es",
+      "includes": ["llame al 911"]
+    }
+  ]
+}
