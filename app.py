@@ -20,6 +20,7 @@ from time import perf_counter
 
 from flask import Flask, jsonify, render_template, request
 
+from chat.evaluate import evaluate
 from chat.responder import ResponderError, answer_question
 
 from hmac import digest
@@ -85,6 +86,7 @@ def create_app() -> Flask:
         ).hex()
         message = None
         status_code = 200
+        accuracy = None
 
         if request.method == "POST":
             submitted_token = request.form.get("form_token", "").encode("utf-8")
@@ -102,6 +104,8 @@ def create_app() -> Flask:
                     status_code = 422
                 else:
                     message = f"Reloaded {result['documents']} documents."
+            elif action == "evaluate":  # story 9: results show in the Accuracy test card
+                accuracy = evaluate()
             else:
                 return "Unknown knowledge base action.", 400
 
@@ -114,6 +118,7 @@ def create_app() -> Flask:
             recent_queries=recent_queries,
             form_token=form_token,
             message=message,
+            accuracy=accuracy,
         ), status_code
 
     @app.get("/health")

@@ -60,6 +60,48 @@
     </button>
 </form>
         </section>
+
+        <section class="admin-card" aria-labelledby="accuracy-heading">
+            <h2 id="accuracy-heading">Accuracy test</h2>
+            <p>Asks Harbor the known questions in <code>data/eval_questions.json</code> and checks the source, question type, language, and wording of each answer. Test questions are not counted in the usage logs.</p>
+
+            <form method="post" action="{{ url_for('knowledge_base') }}" class="admin-actions">
+                <input type="hidden" name="form_token" value="{{ form_token }}">
+                <button type="submit" name="action" value="evaluate">Run accuracy test</button>
+            </form>
+
+            {% if accuracy %}
+            <p class="admin-count" role="status">
+                Passed <strong>{{ accuracy.passed }} / {{ accuracy.total }}</strong>
+                {{ "%.0f"|format(accuracy.accuracy * 100) }}% accuracy · average {{ accuracy.avg_ms }} ms
+            </p>
+            <div class="admin-table-wrap">
+                <table class="admin-table" aria-label="Accuracy test results">
+                    <thead>
+                        <tr>
+                            <th scope="col">Result</th>
+                            <th scope="col">Question</th>
+                            <th scope="col">What was wrong</th>
+                            <th scope="col">Time (ms)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in accuracy.rows %}
+                        <tr>
+                            <td class="{{ 'eval-pass' if row.passed else 'eval-fail' }}">{{ "Pass" if row.passed else "Fail" }}</td>
+                            <td>{{ row.question }}</td>
+                            <td>
+                                {% for failure in row.failures %}<div>{{ failure }}</div>{% endfor %}
+                                {% if row.note and not row.passed %}<div class="eval-note">{{ row.note }}</div>{% endif %}
+                            </td>
+                            <td>{{ "%.1f"|format(row.ms) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </section>
     </main>
 </body>
 </html>

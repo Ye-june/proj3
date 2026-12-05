@@ -734,3 +734,22 @@ textarea::placeholder {
     font: inherit;
     cursor: not-allowed;
 }
+/* Accuracy test results (story 9) */
+.admin-dashboard .admin-actions + .admin-count {
+    margin-top: 1rem;
+}
+
+.admin-dashboard .eval-pass {
+    color: var(--teal);
+    font-weight: 600;
+}
+
+.admin-dashboard .eval-fail {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.admin-dashboard .eval-note {
+    color: var(--faint);
+    font-style: italic;
+}
