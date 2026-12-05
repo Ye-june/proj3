@@ -81,7 +81,7 @@
       if (!response.ok) {
         throw new Error(data.error || "Harbor could not answer just now. Please try again.");
       }
-      appendMessage("assistant", data.reply || "", data.sources || [], data.intent_label);
+      appendMessage("assistant", data.reply || "", data.sources || [], data.intent_label, data.language);
       history.push({ role: "assistant", content: data.reply || "" });
       if (data.mode) {
         setMode(data.mode);
@@ -133,15 +133,18 @@
     return wrap;
   }
 
-  function appendMessage(role, text, sources, intentLabel) {
-    const row = buildMessage(role, text, sources || [], intentLabel);
+  function appendMessage(role, text, sources, intentLabel, language) {
+    const row = buildMessage(role, text, sources || [], intentLabel, language);
     messages.appendChild(row);
     scrollToEnd();
   }
 
-  function buildMessage(role, text, sources, intentLabel) {
+  function buildMessage(role, text, sources, intentLabel, language) {
     const row = document.createElement("article");
     row.className = "msg " + role;
+    if (language) {
+      row.lang = language; // Spanish answers are read aloud with Spanish pronunciation.
+    }
 
     if (role === "assistant") {
       const avatar = document.createElement("span");

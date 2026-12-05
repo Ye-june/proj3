@@ -8,6 +8,7 @@ invented when no source returned them.
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import datetime, timezone
 
 SYSTEM_PROMPT = """You are an AI-powered disaster response chatbot accessible through a hosted web application. Your purpose is to help individuals affected by natural disasters, as well as emergency response teams, quickly access accurate, reliable, and up-to-date information.
@@ -90,6 +91,12 @@ _GAP_TOPICS = (
             "evacuation center",
             "place to sleep",
             "somewhere to stay",
+            # Spanish (accents are folded before matching)
+            "refugio",
+            "albergue",
+            "donde dormir",
+            "donde quedarnos",
+            "donde quedarme",
         ),
         "open shelters",
         "I do not have a live list of open shelters, and I will not invent one. "
@@ -106,6 +113,11 @@ _GAP_TOPICS = (
             "which roads",
             "is the highway open",
             "which route is open",
+            "carretera cerrada",
+            "carreteras cerradas",
+            "calles cerradas",
+            "que carreteras",
+            "que rutas estan abiertas",
         ),
         "road closures",
         "I do not have a live road-closure feed, and I will not guess which roads are open. "
@@ -121,6 +133,12 @@ _GAP_TOPICS = (
             "electricity is out",
             "lights are out",
             "lost power",
+            "corte de luz",
+            "cortes de luz",
+            "sin luz",
+            "sin electricidad",
+            "apagon",
+            "se fue la luz",
         ),
         "power outages",
         "I do not have a live outage map, and I will not guess where power is out. "
@@ -135,6 +153,11 @@ _GAP_TOPICS = (
             "am i supposed to leave",
             "do we have to evacuate",
             "mandatory evacuation",
+            "orden de evacuacion",
+            "ordenaron evacuar",
+            "tenemos que evacuar",
+            "tengo que evacuar",
+            "evacuacion obligatoria",
         ),
         "evacuation orders",
         "I cannot see an evacuation order for you, and I will not invent one. "
@@ -171,8 +194,14 @@ def checked_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
+def fold_accents(text: str) -> str:
+    """Drop accents (qué -> que, niño -> nino) so Spanish matches with or without them."""
+    return "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
+
+
 def normalize_for_match(text: str) -> str:
-    text = text.lower().replace("’", "'").replace("'", "")
+    """The one normalizer for questions, keywords and intent phrases. Keep them in step."""
+    text = fold_accents(text).lower().replace("’", "'").replace("'", "")
     text = text.replace("-", " ")
     text = re.sub(r"[^a-z0-9\s]", " ", text)
     return re.sub(r"\s+", " ", text).strip()

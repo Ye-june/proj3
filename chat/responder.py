@@ -31,6 +31,7 @@ from chat.grounding import is_supported
 from chat.knowledge import knowledge_base
 from chat.official import fetch_active_alerts
 from chat.prompts import URGENT_LINE, build_system_prompt, classify_intent, intent_label, shape_passage
+from chat.spanish import SPANISH, detect_language, tr
 from chat.policy import (
     SAFETY_LINE,
     checked_now,
@@ -67,9 +68,21 @@ GUIDANCE_NOTICE = (
 # question beats a passage that only shares a hazard name.
 
 
-def passages() -> list[dict]:
-    """The current dataset. Reloaded automatically when the file changes."""
-    return knowledge_base.documents()
+def passages(lang: str = "en") -> list[dict]:
+    """The current dataset. Reloaded automatically when the file changes.
+
+    For a Spanish question, only documents with a Spanish version are returned,
+    with their Spanish title, body and keywords in place of the English ones, so
+    retrieval, the answer and the grounding check all use Spanish source text.
+    """
+    documents = knowledge_base.documents()
+    if lang != "es":
+        return documents
+    return [
+        {**doc, "title": doc["title_es"], "body": doc["body_es"], "keywords": doc["keywords_es"]}
+        for doc in documents
+        if "body_es" in doc
+    ]
 
 
 FALLBACK_BODY = (
@@ -78,6 +91,33 @@ FALLBACK_BODY = (
     "I do not have live shelter, road-closure, power-outage, or evacuation-order feeds. "
     "If you ask for those, I will say so instead of guessing.\n\n"
     + SAFETY_LINE
+)
+
+# Spanish versions of the fixed messages above (custom story 2). See chat/spanish.py.
+SPANISH.update(
+    {
+        CLOSING: (
+            "Esta es una guía general del conjunto curado de Harbor, no un reporte en vivo de un incidente "
+            "ni una orden de evacuación. " + tr(SAFETY_LINE, "es")
+        ),
+        FALLBACK_BODY: (
+            "Puedo compartir guías generales de seguridad para inundaciones, huracanes, incendios forestales "
+            "y terremotos. Las alertas activas del Servicio Meteorológico Nacional solo están disponibles en "
+            "inglés, nombrando una ciudad y un estado de EE. UU.\n\n"
+            "No tengo fuentes en vivo de refugios, cierres de carreteras, cortes de luz ni órdenes de evacuación. "
+            "Si pregunta por eso, se lo diré en vez de adivinar.\n\n" + tr(SAFETY_LINE, "es")
+        ),
+        "I do not have a live source for": "No tengo una fuente en vivo para",
+        "No live source for": "Sin fuente en vivo para",
+        "updated": "actualizado",
+        "Not a live official report.": "No es un reporte oficial en vivo.",
+        "No source returned": "No se recibió ninguna fuente",
+        "The retrieval service answered without naming any source, so Harbor is not showing that answer. "
+        "Please try rephrasing the question.": (
+            "El servicio de búsqueda respondió sin nombrar ninguna fuente, así que Harbor no muestra esa "
+            "respuesta. Intente hacer la pregunta de otra manera."
+        ),
+    }
 )
 
 
@@ -93,44 +133,51 @@ def answer_question(message: str, history: list[dict] | None = None) -> dict:
     """
     history = history or []
     intent = classify_intent(message)
+    lang = detect_language(message)  # custom story 2: "es" answers from Spanish sources
     backend = os.environ.get("RAG_BACKEND_URL", "").strip()
     if backend:
-        result = _ask_rag(backend, message, history, intent)
+        result = _ask_rag(backend, message, history, intent, lang)
     elif os.environ.get("OPENAI_API_KEY", "").strip():
-        result = _answer_naturally(message, history, intent)
+        result = _answer_naturally(message, history, intent, lang)
     else:
-        result = PlaceholderResponder().answer(message, history, intent)
-    if intent == "urgent" and URGENT_LINE not in result["reply"]:
-        result["reply"] = URGENT_LINE + "\n\n" + result["reply"]
+        result = PlaceholderResponder().answer(message, history, intent, lang)
+    urgent_line = tr(URGENT_LINE, lang)
+    if intent == "urgent" and urgent_line not in result["reply"]:
+        result["reply"] = urgent_line + "\n\n" + result["reply"]
     result["intent"] = intent
-    result["intent_label"] = intent_label(intent)
+    result["intent_label"] = intent_label(intent, lang)
+    result["language"] = lang
     return result
 
 
 class PlaceholderResponder:
     """Retrieve a source and answer from that source only."""
 
-    def answer(self, message: str, history: list[dict] | None = None, intent: str | None = None) -> dict:
+    def answer(
+        self, message: str, history: list[dict] | None = None, intent: str | None = None, lang: str = "en"
+    ) -> dict:
         del history  # The external RAG and LLM callers receive history. This path is single-turn.
         normalized = normalize_for_match(message)
         checked = checked_now()
         topics = gap_topics(normalized)
         if live_alert_requested(normalized):
+            # ponytail: alerts stay English; NWS publishes them in English. Translate when NWS Spanish is wired in.
             return _alert_answer(message, topics, checked)
         if topics:
-            return _gap_answer(topics, checked)
-        passage = _best_passage(normalized)
+            return _gap_answer(topics, checked, lang)
+        passage = _best_passage(normalized, lang)
         if passage is None:
+            fallback = tr(FALLBACK_BODY, lang)
             return _package(
-                FALLBACK_BODY,
+                fallback,
                 "unavailable",
-                [_gap_source(checked, text=FALLBACK_BODY)],
+                [_gap_source(checked, text=fallback, lang=lang)],
                 checked,
                 GUIDANCE_NOTICE,
             )
         intent = intent or classify_intent(message)
-        body = shape_passage(passage["body"].rstrip(), intent, message) + "\n\n" + CLOSING
-        return _package(body, "guidance", [_passage_source(passage, checked)], checked, GUIDANCE_NOTICE)
+        body = shape_passage(passage["body"].rstrip(), intent, message) + "\n\n" + tr(CLOSING, lang)
+        return _package(body, "guidance", [_passage_source(passage, checked, lang)], checked, GUIDANCE_NOTICE)
 
 
 def _alert_answer(message: str, topics: list[tuple[str, str, str]], checked: str) -> dict:
@@ -225,18 +272,19 @@ def _alert_answer(message: str, topics: list[tuple[str, str, str]], checked: str
     return _package(body, "official", sources, checked, notice)
 
 
-def _gap_answer(topics: list[tuple[str, str, str]], checked: str) -> dict:
+def _gap_answer(topics: list[tuple[str, str, str]], checked: str, lang: str = "en") -> dict:
+    topics = [(topic_id, tr(label, lang), tr(guidance, lang)) for topic_id, label, guidance in topics]
     labels = ", ".join(topic[1] for topic in topics)
     body = (
-        f"I do not have a live source for {labels}.\n\n"
+        f"{tr('I do not have a live source for', lang)} {labels}.\n\n"
         + _gap_paragraphs(topics)
         + "\n\n"
-        + SAFETY_LINE
+        + tr(SAFETY_LINE, lang)
     )
     return _package(
         body,
         "unavailable",
-        [_gap_source(checked, labels, text=_gap_paragraphs(topics))],
+        [_gap_source(checked, labels, text=_gap_paragraphs(topics), lang=lang)],
         checked,
         f"No live source is connected for {labels}.",
     )
@@ -246,11 +294,11 @@ def _gap_paragraphs(topics: list[tuple[str, str, str]]) -> str:
     return "\n\n".join(topic[2] for topic in topics)
 
 
-def _gap_source(checked: str, label: str = "No live source connected", text: str = "") -> dict:
+def _gap_source(checked: str, label: str = "No live source connected", text: str = "", lang: str = "en") -> dict:
     source = {
         "id": "gap",
-        "title": label,
-        "detail": "Harbor did not retrieve an official record for this request.",
+        "title": tr(label, lang),
+        "detail": tr("Harbor did not retrieve an official record for this request.", lang),
         "retrieved_at": checked,
     }
     if text.strip():
@@ -268,17 +316,19 @@ def _package(reply: str, mode: str, sources: list[dict], checked: str, notice: s
     }
 
 
-def _answer_naturally(message: str, history: list[dict], intent: str = "factual") -> dict:
+def _answer_naturally(message: str, history: list[dict], intent: str = "factual", lang: str = "en") -> dict:
     """Let the model choose relevant documents, then answer only from those."""
     normalized = normalize_for_match(message)
     if live_alert_requested(normalized) or gap_topics(normalized):
-        return PlaceholderResponder().answer(message, history, intent)
+        return PlaceholderResponder().answer(message, history, intent, lang)
 
-    draft = PlaceholderResponder().answer(message, history, intent)
+    draft = PlaceholderResponder().answer(message, history, intent, lang)
     checked = draft.get("retrieved_at") or checked_now()
-    documents = _reference_documents(checked)
+    documents = _reference_documents(checked, lang)
     try:
-        raw = _chat_completion(build_system_prompt(intent), _question_prompt(message, history, documents, intent))
+        raw = _chat_completion(
+            build_system_prompt(intent, lang), _question_prompt(message, history, documents, intent)
+        )
     except (ResponderError, urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         logger.warning("Language model unavailable: %s", exc)
         draft = dict(draft)
@@ -290,7 +340,7 @@ def _answer_naturally(message: str, history: list[dict], intent: str = "factual"
     choice = _parse_model_choice(raw)
     if choice is None:
         if raw:
-            return _use_model_wording(draft, raw)
+            return _use_model_wording(draft, raw, lang)
         draft = dict(draft)
         draft["notice"] = (
             "The language model returned no wording. This text comes directly from the retrieved source."
@@ -308,13 +358,13 @@ def _answer_naturally(message: str, history: list[dict], intent: str = "factual"
     gaps = [doc for doc in chosen if doc["kind"] == "gap"]
     guidance = [doc for doc in chosen if doc["kind"] == "guidance"]
     if not guidance:
-        return _gap_answer([doc["topic"] for doc in gaps], checked)
+        return _gap_answer([doc["topic"] for doc in gaps], checked, lang)
 
-    reply, used_model = _grounded_wording(choice["answer"], guidance)
+    reply, used_model = _grounded_wording(choice["answer"], guidance, lang)
     if gaps:
         reply = reply.rstrip() + "\n\n" + "\n\n".join(doc["text"] for doc in gaps)
-    if "emergency services" not in reply.lower():
-        reply = reply.rstrip() + "\n\n" + CLOSING
+    if not any(phrase in reply.lower() for phrase in ("emergency services", "servicios de emergencia")):
+        reply = reply.rstrip() + "\n\n" + tr(CLOSING, lang)
     return _package(
         reply,
         "llm",
@@ -324,26 +374,27 @@ def _answer_naturally(message: str, history: list[dict], intent: str = "factual"
     )
 
 
-def _reference_documents(checked: str) -> list[dict]:
+def _reference_documents(checked: str, lang: str = "en") -> list[dict]:
     documents = []
-    for passage in passages():
+    for passage in passages(lang):
         documents.append(
             {
                 "id": passage["id"],
                 "kind": "guidance",
                 "title": passage["title"],
                 "text": passage["body"].rstrip(),
-                "source": _passage_source(passage, checked),
+                "source": _passage_source(passage, checked, lang),
             }
         )
     for topic_id, label, guidance in gap_catalog():
+        label, guidance = tr(label, lang), tr(guidance, lang)
         source = _gap_source(checked, label, text=guidance)
         source["id"] = f"gap-{topic_id}"
         documents.append(
             {
                 "id": f"gap-{topic_id}",
                 "kind": "gap",
-                "title": f"No live source for {label}",
+                "title": f"{tr('No live source for', lang)} {label}",
                 "text": guidance,
                 "topic": (topic_id, label, guidance),
                 "source": source,
@@ -429,14 +480,15 @@ def _chosen(documents: list[dict], ids: list[str]) -> list[dict]:
     return chosen
 
 
-def _grounded_wording(answer: str, documents: list[dict]) -> tuple[str, bool]:
+def _grounded_wording(answer: str, documents: list[dict], lang: str = "en") -> tuple[str, bool]:
     """Keep the model's wording only if every sentence is backed by the chosen documents.
 
     Returns (reply, used_model_wording). When the check fails, the reply is the
     documents' own text, so nothing unsupported reaches the user.
     """
-    stitched = "\n\n".join(document["text"].rstrip() for document in documents) + "\n\n" + CLOSING
-    allowed = [document["text"] for document in documents] + [CLOSING]
+    closing = tr(CLOSING, lang)
+    stitched = "\n\n".join(document["text"].rstrip() for document in documents) + "\n\n" + closing
+    allowed = [document["text"] for document in documents] + [closing]
     if is_supported(answer, allowed):
         return answer.strip(), True
     if answer.strip():
@@ -444,10 +496,10 @@ def _grounded_wording(answer: str, documents: list[dict]) -> tuple[str, bool]:
     return stitched, False
 
 
-def _use_model_wording(draft: dict, phrased: str) -> dict:
+def _use_model_wording(draft: dict, phrased: str, lang: str = "en") -> dict:
     """Use free-text model wording only if the draft's sources back up every sentence."""
     source_texts = [source.get("text", "") for source in draft.get("sources") or []]
-    if draft.get("mode") != "guidance" or not is_supported(phrased, source_texts + [CLOSING]):
+    if draft.get("mode") != "guidance" or not is_supported(phrased, source_texts + [tr(CLOSING, lang)]):
         kept = dict(draft)
         kept["notice"] = REPLACED_NOTICE
         return kept
@@ -496,8 +548,8 @@ def _chat_completion(system: str, user: str) -> str:
     return content.strip()
 
 
-def _ask_rag(url: str, message: str, history: list[dict], intent: str = "factual") -> dict:
-    payload = json.dumps({"message": message, "history": history, "intent": intent}).encode("utf-8")
+def _ask_rag(url: str, message: str, history: list[dict], intent: str = "factual", lang: str = "en") -> dict:
+    payload = json.dumps({"message": message, "history": history, "intent": intent, "language": lang}).encode("utf-8")
     request = urllib.request.Request(
         url,
         data=payload,
@@ -530,22 +582,28 @@ def _ask_rag(url: str, message: str, history: list[dict], intent: str = "factual
     if not isinstance(reply, str) or not reply.strip():
         raise ResponderError("The retrieval service did not return an answer.")
 
-    return _check_rag_reply(reply.strip(), _normalize_sources(data.get("sources")))
+    return _check_rag_reply(reply.strip(), _normalize_sources(data.get("sources")), lang)
 
 
-def _check_rag_reply(reply: str, sources: list[dict]) -> dict:
+def _check_rag_reply(reply: str, sources: list[dict], lang: str = "en") -> dict:
     """Show a retrieval-service answer only when it is tied to its sources."""
     checked = checked_now()
+    safety = tr(SAFETY_LINE, lang)
     if not sources:
         logger.warning("RAG backend answered without sources; reply withheld")
         body = (
-            "The retrieval service answered without naming any source, so Harbor is not showing "
-            "that answer. Please try rephrasing the question.\n\n" + SAFETY_LINE
+            tr(
+                "The retrieval service answered without naming any source, so Harbor is not showing "
+                "that answer. Please try rephrasing the question.",
+                lang,
+            )
+            + "\n\n"
+            + safety
         )
         return _package(
             body,
             "unavailable",
-            [_gap_source(checked, "No source returned", text=body)],
+            [_gap_source(checked, "No source returned", text=body, lang=lang)],
             checked,
             "Answer withheld: no source was returned.",
         )
@@ -559,13 +617,13 @@ def _check_rag_reply(reply: str, sources: list[dict]) -> dict:
             "The retrieval service named its sources but did not send their text, "
             "so Harbor could not check this answer against them.",
         )
-    if is_supported(reply, texts + [SAFETY_LINE, CLOSING]):
+    if is_supported(reply, texts + [safety, tr(CLOSING, lang)]):
         return _package(reply, "rag", sources, checked, None)
     logger.warning("RAG backend reply not supported by its sources; showing source text instead")
     stitched = "\n\n".join(
         f"{source['title']}: {source['text']}" for source in sources if source.get("text", "").strip()
     )
-    return _package(stitched + "\n\n" + SAFETY_LINE, "rag", sources, checked, REPLACED_NOTICE)
+    return _package(stitched + "\n\n" + safety, "rag", sources, checked, REPLACED_NOTICE)
 
 
 def _timeout_seconds() -> float:
@@ -611,11 +669,11 @@ def _normalize_sources(sources) -> list[dict]:
     return cleaned
 
 
-def _best_passage(question: str) -> dict | None:
-    normalized = _normalize(question)
+def _best_passage(question: str, lang: str = "en") -> dict | None:
+    normalized = normalize_for_match(question)
     best = None
     best_score = 0
-    current = passages()
+    current = passages(lang)
     for passage in current:
         if passage.get("broad"):
             continue
@@ -631,12 +689,12 @@ def _best_passage(question: str) -> dict | None:
     return None
 
 
-def _passage_source(passage: dict, checked: str) -> dict:
+def _passage_source(passage: dict, checked: str, lang: str = "en") -> dict:
     """How a dataset document is shown to the user as a source."""
-    detail = passage.get("source") or "Harbor curated guidance"
+    detail = tr(passage.get("source") or "Harbor curated guidance", lang)
     if passage.get("updated"):
-        detail += f" · updated {passage['updated']}"
-    detail += " · Not a live official report."
+        detail += f" · {tr('updated', lang)} {passage['updated']}"
+    detail += " · " + tr("Not a live official report.", lang)
     source = {
         "id": passage["id"],
         "title": passage["title"],
@@ -655,10 +713,3 @@ def _score(normalized_question: str, passage: dict) -> int:
         if keyword in normalized_question:
             score += len(keyword.split()) + 1
     return score
-
-
-def _normalize(text: str) -> str:
-    text = text.lower().replace("’", "'").replace("'", "")
-    text = text.replace("-", " ")
-    text = re.sub(r"[^a-z0-9\s]", " ", text)
-    return re.sub(r"\s+", " ", text).strip()

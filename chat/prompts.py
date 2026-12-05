@@ -9,6 +9,8 @@ Each question is classified at runtime into one intent. The intent decides:
 Classification is rule-based so it is fast, free, testable, and explainable:
 the first intent whose phrases appear in the question wins, checked in the
 order of ``INTENTS``. A question matching nothing is ``factual``.
+Each intent lists English and Spanish phrases (custom story 2); accents are
+folded before matching, so "por qué" and "por que" both work.
 """
 
 from __future__ import annotations
@@ -23,10 +25,14 @@ URGENT_LINE = "If you are in immediate danger, call 911 or local emergency servi
 INTENTS = {
     "urgent": {
         "label": "Urgent",
+        "label_es": "Urgente",
         "phrases": (
             "trapped", "stuck in", "water is rising", "rising water", "injured", "bleeding",
             "cant breathe", "can not breathe", "help me now", "drowning",
             "under rubble", "building collapsed", "house is on fire", "fire is coming",
+            "atrapado", "atrapada", "atrapados", "atrapadas", "el agua esta subiendo", "herido", "herida",
+            "heridos", "sangrando", "no puedo respirar", "ayuda ahora", "ahogando", "bajo los escombros",
+            "se derrumbo", "se esta quemando", "el fuego se acerca", "el incendio se acerca",
         ),
         "instructions": (
             "The user may be in immediate danger. Harbor already shows the emergency number first, "
@@ -36,9 +42,12 @@ INTENTS = {
     },
     "creative": {
         "label": "Written for you",
+        "label_es": "Escrito para usted",
         "phrases": (
             "write", "draft", "compose", "text message", "message to my", "message for my",
             "make a plan", "make us a plan", "create a plan", "help me plan", "poem",
+            "escribe", "escribeme", "escribir", "redacta", "un mensaje", "haz un plan", "hazme un plan",
+            "crea un plan", "ayudame a planear", "ayudame a hacer un plan",
         ),
         "instructions": (
             "The user wants something written for them, such as a household plan or a message to send. "
@@ -48,9 +57,12 @@ INTENTS = {
     },
     "explanation": {
         "label": "Explanation",
+        "label_es": "Explicación",
         "phrases": (
             "why", "explain", "difference between", "whats the difference", "compare", "how does",
             "how do floods", "how do earthquakes", "what causes", "what does",
+            "por que", "explica", "explicame", "diferencia entre", "cual es la diferencia", "que significa",
+            "que causa",
         ),
         "instructions": (
             "The user wants to understand why or how something works. Answer in one short paragraph "
@@ -59,7 +71,11 @@ INTENTS = {
     },
     "factual": {
         "label": "Quick fact",
-        "phrases": ("how much", "how many", "how long", "how far", "how often", "what time"),
+        "label_es": "Dato rápido",
+        "phrases": (
+            "how much", "how many", "how long", "how far", "how often", "what time",
+            "cuanto", "cuanta", "cuantos", "cuantas", "cuanto tiempo", "a que hora",
+        ),
         "instructions": (
             "The user wants a specific fact. Answer in one to three sentences. Quote numbers, amounts, "
             "and times exactly as the documents state them. Do not add background."
@@ -67,10 +83,13 @@ INTENTS = {
     },
     "steps": {
         "label": "Step-by-step",
+        "label_es": "Paso a paso",
         "phrases": (
             "how do i", "how do we", "how should", "how to", "what should i do", "what should we do",
             "what should go in", "what to pack", "steps", "checklist", "should we", "should i",
             "prepare", "get ready",
+            "que debo", "que debemos", "que hago", "que hacemos", "como me preparo", "como nos preparamos",
+            "que llevar", "que empacar", "pasos", "lista", "debo", "debemos", "prepararme", "prepararnos",
         ),
         "instructions": (
             "The user wants to know what to do. Answer as a numbered list of short steps, "
@@ -88,14 +107,20 @@ def classify_intent(message: str) -> str:
     return "factual"
 
 
-def intent_label(intent: str) -> str:
-    return INTENTS[intent]["label"]
+def intent_label(intent: str, lang: str = "en") -> str:
+    return INTENTS[intent]["label_es" if lang == "es" else "label"]
 
 
-def build_system_prompt(intent: str) -> str:
-    """The shared safety rules plus the response style for this intent."""
+def build_system_prompt(intent: str, lang: str = "en") -> str:
+    """The shared safety rules plus the response style for this intent (and language)."""
     spec = INTENTS[intent]
-    return f"{SYSTEM_PROMPT}\nResponse style for this question ({spec['label']}):\n- {spec['instructions']}\n"
+    prompt = f"{SYSTEM_PROMPT}\nResponse style for this question ({spec['label']}):\n- {spec['instructions']}\n"
+    if lang == "es":
+        prompt += (
+            "- The user wrote in Spanish. Write the whole answer in Spanish, using the Spanish documents' "
+            "own wording where you can. Do not translate from English sources.\n"
+        )
+    return prompt
 
 
 def shape_passage(body: str, intent: str, question: str) -> str:
