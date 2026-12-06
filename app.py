@@ -145,8 +145,10 @@ def create_app() -> Flask:
         history = _clean_history(payload.get("history"))
         timestamp = datetime.now(timezone.utc).isoformat()
         started_at = perf_counter()
+        status = "error"
         try:
             result = answer_question(message, history)
+            status = "success"
         except ResponderError as exc:
             return jsonify({"error": str(exc)}), 502
         except Exception:
@@ -159,6 +161,7 @@ def create_app() -> Flask:
                     Path(app.instance_path) / "usage.sqlite3",
                     timestamp,
                     response_ms,
+                    status=status,
                 )
             except (OSError, sqlite3.Error):
                 app.logger.exception("Could not save chat usage")
