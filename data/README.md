@@ -91,3 +91,38 @@ To use a different file, set `HARBOR_KB_PATH`.
 `knowledge_base.status()`. The admin clear/reload buttons (story 11) and ingestion pipelines
 (stories 6 and 7) can call these instead of writing their own loader. `replace()` runs the same
 validation as the file.
+
+## Ingesting documents (story 6)
+
+Instead of writing JSON by hand, you can ingest documents two ways. Both clean the
+text (story 7), check it (story 5), save it into `knowledge_base.json`, and reload,
+so the next question can use it.
+
+**1. File upload** — `.txt`, `.md`, `.html` or `.json`:
+
+```
+python -m chat.ingest file examples/generator-safety.md
+```
+
+A markdown heading (or a short first line) becomes the title. A `.json` file can hold
+one document, a list, or `{"documents": [...]}`.
+
+**2. Web page scraping** — any public page:
+
+```
+python -m chat.ingest url https://www.ready.gov/power-outages
+```
+
+Harbor keeps the page's main text (skipping menus, headers, footers and scripts),
+records the site as the source and links back to the page.
+
+Both commands accept `--keywords "a, b"` to add search keywords and `--dry-run` to
+preview without saving. Both methods are also on the admin page
+(`/admin/knowledge-base`, needs `HARBOR_ADMIN_PASSWORD`).
+
+Notes:
+
+- Ingesting a document with an existing id replaces it, so re-importing an updated page updates it.
+- Long text is split into parts of about 6,000 characters, each retrievable and cited on its own.
+- On Render's free plan, files written by the running app are lost on redeploy. To keep
+  ingested documents, run the command locally and commit `knowledge_base.json`.

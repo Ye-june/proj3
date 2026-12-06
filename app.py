@@ -27,6 +27,8 @@ from hmac import digest
 
 from chat.knowledge import knowledge_base as kb
 
+from chat.ingest import IngestError, add_to_dataset, documents_from_file, documents_from_url
+
 def load_local_env(path: str | None = None) -> None:
     """Load a local ``.env`` file without overriding variables already set.
 
@@ -52,7 +54,7 @@ def create_app() -> Flask:
     load_local_env()
     app = Flask(__name__)
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-not-for-production")
-    app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+    app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # room for admin file uploads (story 6)
     app.config["TEMPLATES_AUTO_RELOAD"] = True
     app.json.ensure_ascii = False
 
@@ -106,6 +108,8 @@ def create_app() -> Flask:
                     message = f"Reloaded {result['documents']} documents."
             elif action == "evaluate":  # story 9: results show in the Accuracy test card
                 accuracy = evaluate()
+            elif action in ("upload", "scrape"):
+                message, status_code = _ingest_from_form(action)
             else:
                 return "Unknown knowledge base action.", 400
 
@@ -171,6 +175,28 @@ def create_app() -> Flask:
         return "That page is not part of Harbor.", 404
 
     return app
+
+def _ingest_from_form(action: str) -> tuple[str, int]:
+    """Run one of the two ingestion methods from the admin page (story 6)."""
+    keywords = [k.strip() for k in request.form.get("keywords", "").split(",") if k.strip()]
+    try:
+        if action == "upload":
+            upload = request.files.get("file")
+            if upload is None or not upload.filename:
+                return "Choose a file to upload.", 400
+            documents = documents_from_file(upload.filename, upload.read(), keywords=keywords)
+        else:
+            documents = documents_from_url(request.form.get("url", ""), keywords=keywords)
+        result = add_to_dataset(documents)
+    except IngestError as exc:
+        return f"Nothing was added. {exc}", 422
+    parts = []
+    if result["added"]:
+        parts.append(f"added {', '.join(result['added'])}")
+    if result["updated"]:
+        parts.append(f"updated {', '.join(result['updated'])}")
+    return f"Ingested: {'; '.join(parts)}. The knowledge base now has {result['documents']} documents.", 200
+
 
 def _page_mode() -> str:
     if os.environ.get("RAG_BACKEND_URL", "").strip():

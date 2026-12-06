@@ -102,6 +102,36 @@
             </div>
             {% endif %}
         </section>
+
+        <section class="admin-card">
+            <h2>Add documents</h2>
+            <p>New documents are cleaned, checked, saved to the dataset file, and used on the next question.
+               A document with the same id as an existing one replaces it.</p>
+
+            <form method="post" action="{{ url_for('knowledge_base') }}" enctype="multipart/form-data" class="admin-ingest">
+                <h3>Upload a file</h3>
+                <input type="hidden" name="form_token" value="{{ form_token }}">
+                <label>File (.txt, .md, .html or .json)
+                    <input type="file" name="file" accept=".txt,.md,.markdown,.html,.htm,.json" required>
+                </label>
+                <label>Extra keywords (optional, comma-separated)
+                    <input type="text" name="keywords" placeholder="generator, carbon monoxide">
+                </label>
+                <button type="submit" name="action" value="upload">Upload and add</button>
+            </form>
+
+            <form method="post" action="{{ url_for('knowledge_base') }}" class="admin-ingest">
+                <h3>Import a web page</h3>
+                <input type="hidden" name="form_token" value="{{ form_token }}">
+                <label>Page address
+                    <input type="url" name="url" placeholder="https://www.ready.gov/power-outages" required>
+                </label>
+                <label>Extra keywords (optional, comma-separated)
+                    <input type="text" name="keywords" placeholder="power outage, generator">
+                </label>
+                <button type="submit" name="action" value="scrape">Import page</button>
+            </form>
+        </section>
     </main>
 </body>
 </html>

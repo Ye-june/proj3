@@ -752,4 +752,36 @@ textarea::placeholder {
 .admin-dashboard .eval-note {
     color: var(--faint);
     font-style: italic;
+
+/* Story 6: ingestion forms on the admin page */
+.admin-dashboard .admin-ingest {
+    display: grid;
+    gap: 0.6rem;
+    max-width: 36rem;
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+}
+
+.admin-dashboard .admin-ingest h3 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.admin-dashboard .admin-ingest label {
+    display: grid;
+    gap: 0.3rem;
+    color: var(--muted);
+}
+
+.admin-dashboard .admin-ingest input[type="text"],
+.admin-dashboard .admin-ingest input[type="url"] {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: inherit;
+}
+
+.admin-dashboard .admin-ingest button {
+    justify-self: start;
 }
