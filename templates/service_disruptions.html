@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Service Disruptions | Harbor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <style>
+    .disruption-page {
+      box-sizing: border-box;
+      width: min(100%, 56rem);
+      margin-inline: auto;
+      padding: 2rem clamp(1rem, 4vw, 2.5rem) 3rem;
+      color: #172334;
+    }
+
+    .disruption-page a {
+      color: #20557a;
+      text-underline-offset: .2em;
+    }
+
+    .disruption-page h1 {
+      margin: 1.25rem 0 .5rem;
+      font-size: clamp(2rem, 5vw, 3rem);
+      line-height: 1.1;
+    }
+
+    .disruption-page p {
+      margin: 0;
+      color: #4b5a6b;
+    }
+
+    .disruption-search,
+    .disruption-card,
+    .disruption-empty {
+      background: #fff;
+      border: 1px solid #d8e0e8;
+      border-radius: .875rem;
+      padding: 1.25rem;
+    }
+
+    .disruption-search {
+      margin-top: 1.5rem;
+    }
+
+    .disruption-search label {
+      display: block;
+      margin-bottom: .5rem;
+      font-weight: 650;
+    }
+
+    .disruption-search-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .625rem;
+    }
+
+    .disruption-search input,
+    .disruption-search button {
+      box-sizing: border-box;
+      min-height: 2.75rem;
+      border-radius: .5rem;
+      padding: .65rem .875rem;
+      font: inherit;
+    }
+
+    .disruption-search input {
+      flex: 1 1 14rem;
+      min-width: 0;
+      background: #fff;
+      color: #172334;
+      border: 1px solid #8b99a8;
+    }
+
+    .disruption-search button {
+      background: #20557a;
+      color: #fff;
+      border: 1px solid #20557a;
+      cursor: pointer;
+      font-weight: 650;
+    }
+
+    .disruption-page :focus-visible {
+      outline: 3px solid #20557a;
+      outline-offset: 3px;
+    }
+
+    .disruption-results {
+      margin-top: 2rem;
+    }
+
+    .disruption-results h2 {
+      margin: 0 0 .5rem;
+      font-size: 1.375rem;
+    }
+
+    .disruption-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+      gap: .875rem;
+      margin-top: 1rem;
+    }
+
+    .disruption-card h3 {
+      margin: 0 0 .625rem;
+      font-size: 1.125rem;
+    }
+
+    .disruption-card ul {
+      margin: 0;
+      padding-left: 1.125rem;
+    }
+
+    .disruption-card li + li {
+      margin-top: .5rem;
+    }
+
+    .disruption-empty {
+      margin-top: 1rem;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+<body>
+  <main class="disruption-page">
+    <a href="{{ url_for('index') }}">Back to Harbor chat</a>
+
+    <h1>Service Disruptions</h1>
+    <p>Find official power, water, and phone outage sources for Kerrville and Ingram, Texas.</p>
+
+    <form class="disruption-search" method="get"
+          action="{{ url_for('service_disruptions') }}">
+      <label for="location">City or ZIP code</label>
+      <div class="disruption-search-row">
+        <input id="location" name="location" type="search"
+               value="{{ location }}" placeholder="Kerrville or 78028"
+               aria-describedby="location-hint" required>
+        <button type="submit">Search</button>
+      </div>
+      <p id="location-hint" style="margin-top: .625rem">
+        Try Kerrville (78028) or Ingram (78025).
+      </p>
+    </form>
+
+    {% if city %}
+      <section class="disruption-results" aria-labelledby="results-heading">
+        <h2 id="results-heading">Where to check disruptions in {{ city }}, TX</h2>
+        <p>Open a source for current information from the provider or city.</p>
+
+        <div class="disruption-grid">
+          {% for service, links in sources.items() %}
+            <section class="disruption-card">
+              <h3>{{ service }}</h3>
+              <ul>
+                {% for label, url in links %}
+                  <li><a href="{{ url }}">{{ label }}</a></li>
+                {% endfor %}
+              </ul>
+            </section>
+          {% endfor %}
+        </div>
+      </section>
+    {% elif location %}
+      <div class="disruption-empty">
+        <p>Harbor has no sources listed for <strong>{{ location }}</strong> yet.</p>
+      </div>
+    {% endif %}
+  </main>
+</body>
+</html>
