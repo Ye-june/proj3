@@ -58,6 +58,55 @@ def create_app() -> Flask:
     app.config["TEMPLATES_AUTO_RELOAD"] = True
     app.json.ensure_ascii = False
 
+
+    @app.get("/service-disruptions")
+    def service_disruptions():
+        location = request.args.get("location", "").strip()
+        search = " ".join(location.casefold().replace(",", " ").split())
+
+        areas = {
+            "kerrville": "Kerrville",
+            "kerrville tx": "Kerrville",
+            "kerrville (78028)": "Kerrville",
+            "78028": "Kerrville",
+            "ingram": "Ingram",
+            "ingram tx": "Ingram",
+            "ingram (78025)": "Ingram",
+            "78025": "Ingram",
+        }
+        city = areas.get(search)
+        sources = {}
+
+        if city:
+            water_alerts = {
+                "Kerrville": (
+                    "City of Kerrville alerts",
+                    "https://www.kerrvilletx.gov/2044/Stay-Connected",
+                ),
+                "Ingram": (
+                    "City of Ingram community alerts",
+                    "https://cityofingram.com/community-alerts-resources/",
+                ),
+            }
+            sources = {
+                "Power": [
+                    ("Kerrville Public Utility Board outage map and reporting",
+                     "https://www.kpub.com/support/outages/"),
+                ],
+                "Water": [water_alerts[city]],
+                "Phone": [
+                    ("AT&T outage check", "https://www.att.com/outages/"),
+                    ("Verizon network outage help",
+                     "https://www.verizon.com/support/network-outage-faqs/"),
+                ],
+            }
+
+        return render_template(
+            "service_disruptions.html",
+            location=location,
+            city=city,
+            sources=sources,
+        )
     @app.get("/")
     def index():
         mode = _page_mode()
